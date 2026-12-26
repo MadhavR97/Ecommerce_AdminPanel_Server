@@ -37,12 +37,35 @@ module.exports.AiAssistant = async (req, res) => {
             reply: aiReply
         })
     } catch (error) {
-        console.error("Error in AiAssistant:", error.response?.data || error.message);
+        const status = error.response?.status;
+        const apiError = error.response?.data?.error;
 
-        res.status(500).json({
-            success: false,
-            error: "AI request failed",
-            details: error.response?.data || error.message
+        console.error("Error in AiAssistant:", apiError || error.message);
+
+        if (status === 429) {
+            return res.status(429).json({
+                code: "AI_RATE_LIMIT",
+                reply: "⏳ Free AI usage limit reached! Please try again later."
+            });
+        }
+
+        if (status === 402) {
+            return res.status(402).json({
+                code: "AI_CREDITS_REQUIRED",
+                reply: "Your OpenRouter account needs credits for this request."
+            });
+        }
+
+        if (status === 503) {
+            return res.status(503).json({
+                code: "AI_UNAVAILABLE",
+                reply: "AI is temporarily busy. Please try again shortly."
+            });
+        }
+
+        return res.status(500).json({
+            code: "AI_ERROR",
+            reply: "Something went wrong with AI. Please try again."
         });
     }
 };
