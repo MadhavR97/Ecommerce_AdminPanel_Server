@@ -102,8 +102,12 @@ module.exports.LoginUser = async (req, res) => {
 
         // 2. Check if the selected role matches the registered role
         const savedRole = existUser.role ? existUser.role.trim().toLowerCase() : '';
-        if (savedRole !== selectedRole) {
-            const roleLabel = savedRole === 'admin' ? 'Admin' : 'User';
+        if (savedRole && savedRole !== selectedRole) {
+            const roleLabel = savedRole === 'admin'
+                ? 'Admin'
+                : savedRole === 'user'
+                    ? 'User'
+                    : existUser.role;
             return res.status(403).json({
                 message: `This account is registered as ${roleLabel}. Please select the correct role.`
             });
