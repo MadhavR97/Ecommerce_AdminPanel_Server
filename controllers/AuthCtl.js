@@ -7,19 +7,40 @@ const bcrypt = require('bcryptjs')
 // Create Admin / User
 module.exports.AddUser = async (req, res) => {
     try {
-        const existUser = await userSchema.findOne({ email: req.body.email })
+        const firstname = req.body.firstname ? req.body.firstname.trim() : '';
+        const lastname = req.body.lastname ? req.body.lastname.trim() : '';
+        const email = req.body.email ? req.body.email.trim().toLowerCase() : '';
+        const password = req.body.password ? req.body.password.trim() : '';
+        const role = req.body.role ? req.body.role.trim().toLowerCase() : 'user';
+
+        if (!firstname || !lastname || !email || !password || !role) {
+            return res.status(400).json({ message: 'All fields are required' });
+        }
+
+        if (role !== 'admin' && role !== 'user') {
+            return res.status(400).json({ message: 'Please select a valid role' });
+        }
+
+        const existUser = await userSchema.findOne({ email });
 
         if (existUser) {
-            return res.status(500).json({ message: 'User already exist' })
+            return res.status(409).json({ message: 'User already exist' });
         }
-        else {
-            const hassedPassword = await bcrypt.hash(req.body.password, 10)
-            const user = await userSchema.create({ ...req.body, password: hassedPassword })
-            return res.status(200).json({ message: 'User Created Successfully', user })
-        }
+
+        const hashedPassword = await bcrypt.hash(password, 10);
+        const user = await userSchema.create({
+            role,
+            firstname,
+            lastname,
+            email,
+            password: hashedPassword
+        });
+
+        return res.status(201).json({ message: 'User Created Successfully', user });
     }
     catch (error) {
         console.error("Error adding user:", error);
+        return res.status(500).json({ message: 'Internal server error' });
     }
 }
 
@@ -61,27 +82,45 @@ module.exports.DeleteUser = async (req, res) => {
     }
 }
 
-// Get Admin / User
+// Login Admin / User
 module.exports.LoginUser = async (req, res) => {
     try {
-        const existUser = await userSchema.findOne({ role: req.body.role, email: req.body.email })
+        const email = req.body.email ? req.body.email.trim().toLowerCase() : '';
+        const password = req.body.password ? req.body.password.trim() : '';
+        const selectedRole = req.body.role ? req.body.role.trim().toLowerCase() : '';
+
+        if (!email || !password || !selectedRole) {
+            return res.status(400).json({ message: 'Email, password, and role are required' });
+        }
+
+        // 1. Find user by email first
+        const existUser = await userSchema.findOne({ email });
 
         if (!existUser) {
-            return res.status(500).json({ message: 'User not exist' })
+            return res.status(404).json({ message: 'User not exist' });
         }
-        else {
-            const isMatch = await bcrypt.compare(req.body.password, existUser.password)
-            if (!isMatch) {
-                return res.status(500).json({ message: 'Password is incorrect' })
-            }
-            else {
-                const token = jwt.sign({ id: existUser._id }, process.env.JWT_SECRET, { expiresIn: '1d' })
-                return res.status(200).json({ message: 'Login Successfully', existUser, token })
-            }
+
+        // 2. Check if the selected role matches the registered role
+        const savedRole = existUser.role ? existUser.role.trim().toLowerCase() : '';
+        if (savedRole !== selectedRole) {
+            const roleLabel = savedRole === 'admin' ? 'Admin' : 'User';
+            return res.status(403).json({
+                message: `This account is registered as ${roleLabel}. Please select the correct role.`
+            });
         }
+
+        // 3. Verify password
+        const isMatch = await bcrypt.compare(password, existUser.password);
+        if (!isMatch) {
+            return res.status(401).json({ message: 'Password is incorrect' });
+        }
+
+        const token = jwt.sign({ id: existUser._id }, process.env.JWT_SECRET, { expiresIn: '1d' });
+        return res.status(200).json({ message: 'Login Successfully', existUser, token });
     }
     catch (error) {
-        console.log(error)
+        console.error("Error in LoginUser:", error);
+        return res.status(500).json({ message: 'Internal server error' });
     }
 }
 
