@@ -1,4 +1,5 @@
 const userSchema = require('../model/userSchema')
+const cartSchema = require('../model/cartSchema')
 const mailer = require('../middleware/mailer')
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs')
@@ -48,6 +49,9 @@ module.exports.DeleteUser = async (req, res) => {
         if (!user) {
             return res.status(404).json({ message: 'User not found' });
         }
+
+        // Remove the deleted user's cart as well
+        await cartSchema.deleteMany({ user: id });
 
         res.status(200).json({ message: 'User deleted successfully' });
     }
